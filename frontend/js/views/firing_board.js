@@ -1,5 +1,5 @@
 import { api } from "../api.js";
-const { ref, onMounted, defineComponent } = Vue;
+const { ref, computed, onMounted, defineComponent } = Vue;
 
 export function createFiringBoard() {
   return defineComponent({
@@ -20,20 +20,23 @@ export function createFiringBoard() {
         } catch (e) { msg.value = e.message; }
       }
       async function start(id) {
+        msg.value = "";
         try { await api(`/api/firings/${id}/start`, { method: "POST", body: {} }); await load(); }
-        catch (e) { msg.value = e.message; }
+        catch (e) { msg.value = e.message; await load(); }
       }
       async function finish(id) {
         try { await api(`/api/firings/${id}/finish`, { method: "POST", body: {} }); await load(); }
         catch (e) { msg.value = e.message; }
       }
+      // 被起烧闸拦住的窑次：齐装/空桩/状态任一不满足都在此明示，不允许假绿
+      const blockedItems = computed(() => (items.value || []).filter((it) => !it.fire_ready));
       onMounted(load);
-      return { items, form, msg, create, start, finish, load };
+      return { items, form, msg, blockedItems, create, start, finish, load };
     },
     template: `
     <div class="panel">
       <h3>窑次看板</h3>
-      <p class="muted">起烧前须接通测温仪空桩与湿度空桩；结束前须完成曲线封存。</p>
+      <p class="muted">起烧三闸同窗对读：窑车装窑齐套（装窑边逐层明细，非车档角标）→ 测温仪/湿度空桩接通 → 状态可起烧。未齐装一律红标，起烧钮禁用。</p>
       <div class="row">
         <div><label>窑炉ID</label><input type="number" v-model.number="form.kiln_id" /></div>
         <div><label>窑车ID</label><input type="number" v-model.number="form.cart_id" /></div>
@@ -44,23 +47,39 @@ export function createFiringBoard() {
       </div>
       <p class="tag-bad" v-if="msg">{{ msg }}</p>
     </div>
+    <div class="panel" v-if="blockedItems.length">
+      <h3>起烧闸拦截（账实对读）</h3>
+      <p v-for="it in blockedItems" :key="'block-' + it.id" class="tag-bad">
+        {{ it.run_no }}（{{ it.kiln_code }} / {{ it.cart_code }}）：{{ (it.blockers || []).join('；') }}
+      </p>
+    </div>
     <div class="panel">
       <table>
-        <thead><tr><th>ID</th><th>窑次号</th><th>窑/车</th><th>状态</th><th>封存</th><th>峰温目标</th><th>操作</th></tr></thead>
+        <thead><tr><th>ID</th><th>窑次号</th><th>窑/车</th><th>齐装对读</th><th>状态</th><th>封存</th><th>峰温目标</th><th>操作</th></tr></thead>
         <tbody>
           <tr v-for="it in items" :key="it.id">
             <td>{{ it.id }}</td><td>{{ it.run_no }}</td>
             <td>{{ it.kiln_code }} / {{ it.cart_code }}</td>
+            <td>
+              <span :class="it.cart_ready ? 'tag-ok' : 'tag-bad'">
+                {{ it.cart_ready ? '齐装 ' + it.covered_tiers.length + '/' + it.required_tiers + '层' : '未齐装' }}
+              </span>
+              <div class="muted" v-if="!it.cart_ready && it.missing_tiers && it.missing_tiers.length">
+                缺层位 {{ it.missing_tiers.join(',') }}
+              </div>
+            </td>
             <td>{{ it.state }}</td>
             <td :class="it.sealed ? 'tag-ok' : 'tag-bad'">{{ it.sealed ? '已封' : '未封' }}</td>
             <td>{{ it.target_peak_c }}</td>
             <td>
-              <button class="ghost" @click="start(it.id)">起烧</button>
+              <button class="ghost" :disabled="!it.fire_ready" @click="start(it.id)"
+                :title="(it.blockers || []).join('；') || '齐装且空桩就绪'">起烧</button>
               <button class="ghost" @click="finish(it.id)">结束</button>
             </td>
           </tr>
         </tbody>
       </table>
+      <p class="muted">注：车档状态「loaded」只是装窑占用角标，不等于齐装完成；齐装以装窑边层位明细与窑次主表同窗对读为准。</p>
     </div>`,
   });
 }

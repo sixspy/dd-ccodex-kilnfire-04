@@ -1,0 +1,14 @@
+#!/usr/bin/env python3
+"""race_kf_f04_cart 入口（题号 kilnfire-04）。
+
+完整实现见同目录 race_kf_f04_cart.py。本无扩展名入口保证
+`python scripts/race_kf_f04_cart ...` 与 `./scripts/race_kf_f04_cart ...` 均可调用；
+若当前解释器缺少项目依赖，inproc 模式会提示改用 /workspace/.venv 或 --mode http。
+"""
+import runpy
+import sys
+from pathlib import Path
+
+TARGET = Path(__file__).resolve().parent / "race_kf_f04_cart.py"
+sys.argv[0] = str(TARGET)
+runpy.run_path(str(TARGET), run_name="__main__")
